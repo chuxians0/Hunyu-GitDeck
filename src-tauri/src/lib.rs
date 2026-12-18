@@ -212,7 +212,7 @@ fn fetch_repos(username: String) -> Result<FetchOut, String> {
     })?;
     let value: serde_json::Value = resp.into_json().map_err(|e| e.to_string())?;
     let arr = value.as_array().cloned().unwrap_or_default();
-    let repos = arr
+    let repos: Vec<RemoteRepo> = arr
         .iter()
         .map(|v| RemoteRepo {
             name: v["name"].as_str().unwrap_or("").to_string(),
