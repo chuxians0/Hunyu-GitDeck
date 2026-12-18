@@ -305,7 +305,7 @@ function settingsHtml() {
       <button class="btn ghost" data-act="save-token">保存令牌</button>
       ${cfg.has_token ? `<button class="btn ghost" data-act="clear-token">清除令牌</button>` : ""}
       <p class="sub">没填令牌时只显示公开仓库；如果本机装了 gh 并已登录，会自动复用它的登录态。<br>
-      <b>Fine-grained 令牌必须选 All repositories</b>：Repository access 只选 Public repositories 时，私有仓库不会出现。</p></div>
+      <b>Fine-grained 令牌生成要点</b>：Repository access 选 All repositories，并点 Add permissions 加 Metadata（Read-only）和 Contents（Read-only）两项。只选 All repositories、不加权限，看不到私有仓。</p></div>
     <div class="field"><label>侧边栏字号</label>
       <select id="set-font">
         <option value="12" ${+cfg.sidebar_font_size === 12 ? "selected" : ""}>小（12px）</option>

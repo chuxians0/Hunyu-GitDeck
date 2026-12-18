@@ -238,7 +238,7 @@ fn fetch_repos(username: String) -> Result<FetchOut, String> {
                     format!("已使用凭据管理器中的令牌，私有仓库可见（{} 个）。", private_count)
                 }
             } else {
-                "令牌已生效但没看到私有仓库，多半是令牌的 Repository access 只选了 Public repositories，请到 GitHub 令牌设置改成 All repositories 后重新粘贴。".to_string()
+                "令牌已生效但没看到私有仓库：生成 Fine-grained 令牌须选 All repositories，并点 Add permissions 加 Metadata（Read-only）和 Contents（Read-only）两项，只选 All repositories 不加权限看不到私有仓。请按此重新生成令牌后粘贴。".to_string()
             },
         ),
         None => (

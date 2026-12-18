@@ -5,7 +5,7 @@ GitHub 项目一览，看清哪些没提交，一键提交并推送。VS Code �
 ## 功能
 
 - 首次启动选项目总文件夹，记住位置，第二次直达；设置里可改总文件夹和 GitHub 用户名。
-- 从 GitHub API 拉仓库列表（名称、公开/私有、语言、最近推送、描述、默认分支）。私有仓库需要在设置里填令牌（只存 Windows 凭据管理器，不明文落盘），或复用本机已登录的 gh CLI；没填令牌时只显示公开仓库并如实提示。注意 Fine-grained 令牌的 Repository access 必须选 All repositories，只选 Public repositories 时私有仓库不会出现，工具会如实警告。
+- 从 GitHub API 拉仓库列表（名称、公开/私有、语言、最近推送、描述、默认分支）。私有仓库需要在设置里填令牌（只存 Windows 凭据管理器，不明文落盘），或复用本机已登录的 gh CLI；没填令牌时只显示公开仓库并如实提示。注意生成 Fine-grained 令牌须选 All repositories，并点 Add permissions 加 Metadata（Read-only）和 Contents（Read-only）两项；只选 All repositories 不加权限看不到私有仓，工具会如实警告。
 - 扫描总文件夹下两层内的 Git 仓库，按 remote 与 GitHub 仓库匹配，状态分：已同步 / 待提交 / 已提交未推送 / 本地未关联。未关联仓库可一键克隆、勾选后批量克隆全部，或关联已有文件夹。侧边栏字号可在设置里调（小/中/大）。
 - 选中仓库看更改文件列表（M/U/D/A 标记），逐项勾选，点文件看带行号的差异预览；写提交说明后「提交并推送」或「仅提交」，推送前弹确认，绝不强制推送，失败如实显示 Git 输出。
 - Ctrl+P 快速打开仓库，Ctrl+Shift+P 命令面板，Ctrl+R 刷新；输出面板实时显示执行的 Git 命令。

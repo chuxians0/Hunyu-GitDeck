@@ -51,7 +51,7 @@ jobs:
             echo
             echo "### 首次启动"
             echo "- 第一次打开先选项目总文件夹，工具扫描它下面两层内的 Git 仓库并记住位置；以后打开直接进入。"
-            echo "- 私有仓库需要在设置里填 GitHub 令牌（只存 Windows 凭据管理器），或先用 gh CLI 登录；没填令牌时只显示公开仓库。Fine-grained 令牌的 Repository access 必须选 All repositories。v0.1.1：去掉双标题栏、令牌权限如实提示、本地未关联可勾选一键克隆全部、侧边栏字号可调。"
+            echo "- 私有仓库需要在设置里填 GitHub 令牌（只存 Windows 凭据管理器），或先用 gh CLI 登录；没填令牌时只显示公开仓库。生成 Fine-grained 令牌须选 All repositories，并点 Add permissions 加 Metadata（Read-only）和 Contents（Read-only）两项，只选 All repositories 不加权限看不到私有仓。v0.1.1：去掉双标题栏、令牌权限如实提示、本地未关联可勾选一键克隆全部、侧边栏字号可调。"
             echo "- 需要本机装有 Git for Windows。"
             echo
             echo "### 安装"
