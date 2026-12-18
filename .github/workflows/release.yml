@@ -1,0 +1,82 @@
+name: Release Windows EXE
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Verify tag matches version
+        if: startsWith(github.ref, 'refs/tags/')
+        shell: bash
+        run: |
+          set -euo pipefail
+          tag="${GITHUB_REF_NAME}"
+          pkg="$(node -p "require('./package.json').version")"
+          if [ "v$pkg" != "$tag" ]; then
+            echo "::error::tag $tag 与 package.json 版本 $pkg 不一致"
+            exit 1
+          fi
+          echo "VERSION=$pkg" >> "$GITHUB_ENV"
+      - name: Set version for manual run
+        if: ${{ !startsWith(github.ref, 'refs/tags/') }}
+        shell: bash
+        run: echo "VERSION=$(node -p "require('./package.json').version")" >> "$GITHUB_ENV"
+      - run: npm install
+      - run: npx tauri build
+      - name: Prepare release notes and checksum
+        shell: bash
+        run: |
+          set -euo pipefail
+          exe="$(ls src-tauri/target/release/bundle/nsis/*.exe | head -n 1)"
+          sha="$(sha256sum "$exe" | cut -d' ' -f1)"
+          {
+            echo "## 混屿项目提交台 v${VERSION}"
+            echo
+            echo "GitHub 项目一览，看清哪些没提交，一键提交并推送。VS Code 质感界面，中文 MiSans，英文与代码 JetBrains Mono。"
+            echo
+            echo "### 首次启动"
+            echo "- 第一次打开先选项目总文件夹，工具扫描它下面两层内的 Git 仓库并记住位置；以后打开直接进入。"
+            echo "- 私有仓库需要在设置里填 GitHub 令牌（只存 Windows 凭据管理器），或先用 gh CLI 登录；没填令牌时只显示公开仓库。"
+            echo "- 需要本机装有 Git for Windows。"
+            echo
+            echo "### 安装"
+            echo "- 下载下方 \`Hunyu-GitDeck_${VERSION}_x64-setup.exe\` 双击安装；如遇 SmartScreen 提示，点「更多信息 → 仍要运行」。"
+            echo
+            echo "### 防骗提示"
+            echo "- © 2026 混屿工作室 · chuxians，个人开源项目，完全免费。收费卖本工具的一律是骗子，请只从本仓库下载。"
+            echo
+            echo "### 安装包校验"
+            echo "- 文件：\`$(basename "$exe")\`"
+            echo "- SHA-256：\`$sha\`"
+          } > release-notes.md
+          cat release-notes.md
+      - name: Upload artifact (manual run)
+        if: ${{ !startsWith(github.ref, 'refs/tags/') }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: Hunyu-GitDeck-EXE
+          path: src-tauri/target/release/bundle/nsis/*.exe
+          if-no-files-found: error
+      - name: Create GitHub Release
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          name: 混屿项目提交台 v${{ env.VERSION }}
+          body_path: release-notes.md
+          files: src-tauri/target/release/bundle/nsis/*.exe
+          fail_on_unmatched_files: true
