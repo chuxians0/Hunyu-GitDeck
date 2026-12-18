@@ -13,6 +13,8 @@ struct Config {
     root: String,
     username: String,
     theme: String,
+    #[serde(default = "default_sidebar_font_size")]
+    sidebar_font_size: u32,
     #[serde(default)]
     links: HashMap<String, String>,
 }
@@ -22,9 +24,14 @@ struct ConfigOut {
     root: String,
     username: String,
     theme: String,
+    sidebar_font_size: u32,
     links: HashMap<String, String>,
     has_token: bool,
     version: String,
+}
+
+fn default_sidebar_font_size() -> u32 {
+    14
 }
 
 fn config_path(app: &tauri::AppHandle) -> Result<PathBuf, String> {
@@ -38,6 +45,7 @@ fn load_config(app: &tauri::AppHandle) -> Config {
         root: String::new(),
         username: "chuxians0".to_string(),
         theme: "dark".to_string(),
+        sidebar_font_size: default_sidebar_font_size(),
         links: HashMap::new(),
     };
     if let Ok(p) = config_path(app) {
@@ -49,6 +57,9 @@ fn load_config(app: &tauri::AppHandle) -> Config {
                 }
                 if cfg.theme.is_empty() {
                     cfg.theme = "dark".to_string();
+                }
+                if !(12..=18).contains(&cfg.sidebar_font_size) {
+                    cfg.sidebar_font_size = default_sidebar_font_size();
                 }
             }
         }
@@ -82,6 +93,7 @@ fn get_config(app: tauri::AppHandle) -> ConfigOut {
         root: cfg.root,
         username: cfg.username,
         theme: cfg.theme,
+        sidebar_font_size: cfg.sidebar_font_size,
         links: cfg.links,
         has_token: stored_token().is_some(),
         version: env!("CARGO_PKG_VERSION").to_string(),
@@ -214,14 +226,19 @@ fn fetch_repos(username: String) -> Result<FetchOut, String> {
             html_url: v["html_url"].as_str().unwrap_or("").to_string(),
         })
         .collect();
+    let private_count = repos.iter().filter(|r| r.private).count();
     let (authenticated, token_source, note) = match &token {
         Some((_, src)) => (
             true,
             src.to_string(),
-            if *src == "gh" {
-                "已复用本机 gh CLI 登录态，私有仓库可见。".to_string()
+            if private_count > 0 {
+                if *src == "gh" {
+                    format!("已复用本机 gh CLI 登录态，私有仓库可见（{} 个）。", private_count)
+                } else {
+                    format!("已使用凭据管理器中的令牌，私有仓库可见（{} 个）。", private_count)
+                }
             } else {
-                "已使用凭据管理器中的令牌，私有仓库可见。".to_string()
+                "令牌已生效但没看到私有仓库，多半是令牌的 Repository access 只选了 Public repositories，请到 GitHub 令牌设置改成 All repositories 后重新粘贴。".to_string()
             },
         ),
         None => (
@@ -469,8 +486,14 @@ fn clone_repo(clone_url: String, root: String, name: String) -> Result<String, S
         return Err("仓库名不合法".to_string());
     }
     let dest = PathBuf::from(&root).join(&name);
+    if dest.join(".git").exists() {
+        return Ok(format!("↷ {} 本地已存在，跳过克隆", dest.display()));
+    }
     if dest.exists() {
-        return Err(format!("目标文件夹已存在：{}", dest.display()));
+        let empty = fs::read_dir(&dest).map(|mut d| d.next().is_none()).unwrap_or(false);
+        if !empty {
+            return Err(format!("目标文件夹已存在且非空：{}", dest.display()));
+        }
     }
     let out = run_cmd(
         "git",

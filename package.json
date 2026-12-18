@@ -1,6 +1,6 @@
 {
   "name": "hunyu-gitdeck",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "混屿项目提交台 - GitHub 项目一览、看清哪些没提交、一键提交并推送",
   "private": true,
   "scripts": { "tauri": "tauri", "build": "tauri build" },

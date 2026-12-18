@@ -2,7 +2,7 @@ const invoke = window.__TAURI__.core.invoke;
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
-let cfg = { root: "", username: "chuxians0", theme: "dark", links: {}, has_token: false, version: "0.1.0" };
+let cfg = { root: "", username: "chuxians0", theme: "dark", sidebar_font_size: 14, links: {}, has_token: false, version: "0.1.1" };
 let remoteRepos = [];
 let localRepos = [];
 let items = []; // {name, cn, remote|null, local|null, status}
@@ -31,6 +31,54 @@ const ICONS = {
   search: ico('<circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5 21 21"/>'),
   gear: ico('<circle cx="12" cy="12" r="3.2"/><path d="M12 2.8v3M12 18.2v3M2.8 12h3M18.2 12h3M5.5 5.5l2.1 2.1M16.4 16.4l2.1 2.1M18.5 5.5l-2.1 2.1M7.6 16.4l-2.1 2.1"/>'),
 };
+
+const WIN_BTNS = `
+    <div class="winbtns">
+      <button id="btnMin" title="最小化" aria-label="最小化"><svg viewBox="0 0 12 12"><path d="M2 6h8"/></svg></button>
+      <button id="btnMax" title="最大化" aria-label="最大化"><svg viewBox="0 0 12 12"><rect id="maxRect" x="2.5" y="2.5" width="7" height="7" rx="1"/><path id="restorePath" class="hidden" d="M4 4V2.5h5.5V8H8M2.5 4H8v5.5H2.5z"/></svg></button>
+      <button id="btnClose" title="关闭" aria-label="关闭"><svg viewBox="0 0 12 12"><path d="M2.5 2.5l7 7M9.5 2.5l-7 7"/></svg></button>
+    </div>`;
+function titlebarHtml(centerHtml, showTheme) {
+  return `<div class="titlebar" id="titlebar">
+    <img class="titleicon" src="icon.png" alt="">
+    <div class="menu"><span data-act="settings">文件</span><span data-act="palette-cmd">查看</span><span data-act="palette-repo">转到</span><span data-act="settings">帮助</span></div>
+    ${centerHtml}
+    ${showTheme ? `<button class="iconbtn" data-act="theme" title="切换亮暗主题">${cfg.theme === "dark" ? "亮色" : "暗色"}</button>` : ""}
+    ${WIN_BTNS}
+  </div>`;
+}
+let resizeHooked = false;
+async function syncMaxIcon() {
+  try {
+    const win = window.__TAURI__.window.getCurrentWindow();
+    const maxed = await win.isMaximized();
+    const r = $("#maxRect"), rp = $("#restorePath"), b = $("#btnMax");
+    if (r) r.classList.toggle("hidden", maxed);
+    if (rp) rp.classList.toggle("hidden", !maxed);
+    if (b) b.title = maxed ? "还原" : "最大化";
+  } catch (e) { /* 图标同步失败不影响使用 */ }
+}
+function bindTitlebar() {
+  const bar = $("#titlebar");
+  if (!bar || !window.__TAURI__.window) return;
+  const win = window.__TAURI__.window.getCurrentWindow();
+  const min = $("#btnMin"), max = $("#btnMax"), close = $("#btnClose");
+  if (min) min.onclick = () => win.minimize();
+  if (max) max.onclick = () => win.toggleMaximize();
+  if (close) close.onclick = () => win.close();
+  if (!resizeHooked && win.onResized) { resizeHooked = true; win.onResized(syncMaxIcon); }
+  syncMaxIcon();
+  bar.addEventListener("mousedown", (e) => {
+    if (e.button !== 0 || e.target.closest(".winbtns,.menu,button,.cmd")) return;
+    if (e.detail === 2) { win.toggleMaximize(); return; }
+    win.startDragging();
+  });
+}
+function applySidebarFont() {
+  const px = [12, 14, 16].includes(+cfg.sidebar_font_size) ? +cfg.sidebar_font_size : 14;
+  cfg.sidebar_font_size = px;
+  document.documentElement.style.setProperty("--side-font", px + "px");
+}
 
 function log(text) {
   for (const line of String(text).split("\n")) logLines.push(line);
@@ -73,7 +121,7 @@ function statusOf(local) {
 const STATUS_LABEL = { dirty: "待提交", ahead: "待推送", clean: "已同步", unlinked: "本地未关联" };
 
 async function saveCfg() {
-  await invoke("save_config", { config: { root: cfg.root, username: cfg.username, theme: cfg.theme, links: cfg.links } });
+  await invoke("save_config", { config: { root: cfg.root, username: cfg.username, theme: cfg.theme, sidebar_font_size: cfg.sidebar_font_size, links: cfg.links } });
 }
 
 async function refresh() {
@@ -118,6 +166,7 @@ async function selectRepo(name) {
 
 function render() {
   document.body.classList.toggle("light", cfg.theme === "light");
+  applySidebarFont();
   const app = $("#app");
   if (!cfg.root) { app.innerHTML = welcomeHtml(); bindWelcome(); return; }
   const dirty = items.filter((i) => i.status === "dirty");
@@ -132,13 +181,10 @@ function render() {
       : `<span class="st dim">未关联</span>`;
     return `<div class="repo ${sel === i.name && view === "main" ? "sel" : ""}" data-repo="${esc(i.name)}">${folderSvg(colorOf(i.name))}<span class="nm mono">${esc(i.name)}</span>${st}</div>`;
   };
-  const section = (title, list) => list.length ? `<div class="sec">▾ ${title}<span class="n">${list.length}</span></div>` + list.map(row).join("") : "";
+  const section = (title, list, extra = "") => list.length ? `<div class="sec">▾ ${title}${extra}<span class="n">${list.length}</span></div>` + list.map(row).join("") : "";
+  const cloneAllBtn = unlinked.some((i) => i.remote) ? `<button class="cloneall" data-act="clone-all" ${busy ? "disabled" : ""}>克隆全部</button>` : "";
   app.innerHTML = `
-  <div class="titlebar">
-    <div class="menu"><span data-act="settings">文件</span><span data-act="palette-cmd">查看</span><span data-act="palette-repo">转到</span><span data-act="settings">帮助</span></div>
-    <div class="cmd mono" data-act="palette-repo">${esc(cfg.username)} — 混屿项目提交台&nbsp;&nbsp;Ctrl+P</div>
-    <button class="iconbtn" data-act="theme" title="切换亮暗主题">${cfg.theme === "dark" ? "亮色" : "暗色"}</button>
-  </div>
+  ${titlebarHtml(`<div class="cmd mono" data-act="palette-repo">${esc(cfg.username)} — 混屿项目提交台&nbsp;&nbsp;Ctrl+P</div>`, true)}
   <div class="body">
     <div class="act">
       <button data-act="main" title="资源管理器">${ICONS.files}</button>
@@ -151,7 +197,7 @@ function render() {
       <h4>源代码管理<span class="tools"><button class="iconbtn" data-act="refresh" title="刷新">↻</button></span></h4>
       <div class="rootline mono" title="${esc(cfg.root)}">${esc(cfg.root)}</div>
       <div class="repos">
-        ${items.length ? section("待提交", dirty) + section("已提交未推送", ahead) + section("已同步", clean) + section("本地未关联", unlinked)
+        ${items.length ? section("待提交", dirty) + section("已提交未推送", ahead) + section("已同步", clean) + section("本地未关联", unlinked, cloneAllBtn)
           : `<div class="empty">${busy ? "正在读取…" : "还没有数据，点右上角 ↻ 刷新"}</div>`}
       </div>
     </div>
@@ -183,7 +229,7 @@ function mainHtml(item) {
   if (!gitOk) {
     body += `<div class="banner">没有检测到 Git，提交功能用不了。请先安装 Git for Windows：<a data-act="open-git">git-scm.com/download/win</a>，装好后重启本工具。</div>`;
   }
-  if (fetchNote && fetchNote.includes("未填令牌")) {
+  if (fetchNote && (fetchNote.includes("未填令牌") || fetchNote.includes("没看到私有仓库"))) {
     body += `<div class="banner">${esc(fetchNote)}<a data-act="settings">去设置填令牌</a></div>`;
   }
   if (item.status === "dirty") {
@@ -258,7 +304,15 @@ function settingsHtml() {
       <input type="password" id="set-token" placeholder="${cfg.has_token ? "已保存令牌，留空不修改" : "粘贴 Personal Access Token（repo 权限）"}">
       <button class="btn ghost" data-act="save-token">保存令牌</button>
       ${cfg.has_token ? `<button class="btn ghost" data-act="clear-token">清除令牌</button>` : ""}
-      <p class="sub">没填令牌时只显示公开仓库；如果本机装了 gh 并已登录，会自动复用它的登录态。</p></div>
+      <p class="sub">没填令牌时只显示公开仓库；如果本机装了 gh 并已登录，会自动复用它的登录态。<br>
+      <b>Fine-grained 令牌必须选 All repositories</b>：Repository access 只选 Public repositories 时，私有仓库不会出现。</p></div>
+    <div class="field"><label>侧边栏字号</label>
+      <select id="set-font">
+        <option value="12" ${+cfg.sidebar_font_size === 12 ? "selected" : ""}>小（12px）</option>
+        <option value="14" ${+cfg.sidebar_font_size === 14 ? "selected" : ""}>中（14px，默认）</option>
+        <option value="16" ${+cfg.sidebar_font_size === 16 ? "selected" : ""}>大（16px）</option>
+      </select>
+      <p class="sub">选完立即生效并记住。</p></div>
     <div class="field"><label>主题</label>
       <button class="btn ghost" data-act="theme">当前：${cfg.theme === "dark" ? "暗色 Dark" : "亮色 Light"}，点此切换</button></div>
     <button class="btn" data-act="save-settings">保存设置并刷新</button>
@@ -272,8 +326,7 @@ function settingsHtml() {
 
 function welcomeHtml() {
   return `
-  <div class="titlebar"><div class="menu"><span>文件</span><span>查看</span><span>帮助</span></div>
-    <div class="cmd mono">混屿项目提交台</div></div>
+  ${titlebarHtml(`<div class="cmd mono">混屿项目提交台</div>`, false)}
   <div class="content"><div class="welcome">
     <img src="icon.png" width="72" height="72" alt="">
     <h1>混屿项目提交台</h1>
@@ -285,6 +338,8 @@ function welcomeHtml() {
   <div class="status mono"><span>首次启动</span><span style="flex:1"></span><span>MiSans / JetBrains Mono</span></div>`;
 }
 function bindWelcome() {
+  bindTitlebar();
+  document.querySelectorAll("[data-act]").forEach((el) => el.onclick = () => handleAct(el.dataset.act));
   $("#welcome-pick").onclick = async () => {
     const dir = await pickFolder();
     if (!dir) return;
@@ -340,6 +395,14 @@ async function doCommit(push) {
 }
 
 function bindMain() {
+  bindTitlebar();
+  const fontSel = $("#set-font");
+  if (fontSel) fontSel.onchange = async () => {
+    cfg.sidebar_font_size = +fontSel.value;
+    applySidebarFont();
+    await saveCfg();
+    log("侧边栏字号已设为 " + cfg.sidebar_font_size + "px");
+  };
   document.querySelectorAll("[data-repo]").forEach((el) => el.onclick = () => selectRepo(el.dataset.repo));
   document.querySelectorAll("[data-check]").forEach((el) => {
     el.onclick = (e) => e.stopPropagation();
@@ -359,6 +422,36 @@ function bindMain() {
   document.querySelectorAll("[data-act]").forEach((el) => el.onclick = () => handleAct(el.dataset.act));
 }
 
+async function cloneAll() {
+  const list = items.filter((i) => i.status === "unlinked" && i.remote);
+  if (!list.length) { log("没有可克隆的未关联仓库。"); return; }
+  const body = `<p class="sub">勾选要克隆到 <span class="mono">${esc(cfg.root)}</span> 的仓库，老项目可以取消勾选。已存在的会自动跳过。</p>
+    <div class="files">${list.map((i) => `<label class="chg mono"><input type="checkbox" data-clone="${esc(i.name)}" checked>${folderSvg(colorOf(i.name))}<span class="path">${esc(i.name)}</span><span class="letter dim" style="font-weight:400">${i.remote.private ? "私有" : "公开"}</span></label>`).join("")}</div>`;
+  const ok = await confirmModal("克隆全部未关联仓库", body, "开始克隆");
+  if (!ok) { log("已取消批量克隆。"); return; }
+  const picked = new Set([...document.querySelectorAll("[data-clone]:checked")].map((el) => el.dataset.clone));
+  const targets = list.filter((i) => picked.has(i.name));
+  if (!targets.length) { log("没有勾选要克隆的仓库。"); return; }
+  busy = true; render();
+  let okN = 0, skipN = 0, failN = 0;
+  for (let idx = 0; idx < targets.length; idx++) {
+    const i = targets[idx];
+    log(`[${idx + 1}/${targets.length}] 克隆 ${i.name} …`);
+    try {
+      const out = await invoke("clone_repo", { cloneUrl: i.remote.clone_url, root: cfg.root, name: i.name });
+      log(out);
+      if (out.includes("跳过克隆")) skipN++; else okN++;
+    } catch (e) {
+      failN++;
+      log(`✗ ${i.name} 克隆失败：${e}`);
+    }
+  }
+  busy = false;
+  await refresh();
+  log(`批量克隆完成：成功 ${okN} 个，跳过 ${skipN} 个，失败 ${failN} 个。`);
+  render();
+}
+
 async function handleAct(act) {
   const item = items.find((i) => i.name === sel);
   if (act === "main") { view = "main"; render(); }
@@ -376,6 +469,7 @@ async function handleAct(act) {
     try { log(await invoke("push_repo", { path: item.local.path })); } catch (e) { log("✗ " + e); }
     busy = false; await refresh();
   }
+  else if (act === "clone-all") await cloneAll();
   else if (act === "clone") {
     busy = true; render();
     try {
@@ -403,6 +497,7 @@ async function handleAct(act) {
     if (dir && $("#set-root")) $("#set-root").value = dir;
   }
   else if (act === "save-settings") {
+    if ($("#set-font")) { cfg.sidebar_font_size = +$("#set-font").value; applySidebarFont(); }
     cfg.root = $("#set-root").value.trim();
     cfg.username = $("#set-user").value.trim() || "chuxians0";
     await saveCfg();
@@ -448,6 +543,7 @@ function paletteEntries(q) {
     { label: "切换亮暗主题", hint: "", run: () => handleAct("theme") },
     { label: "打开设置", hint: "", run: () => handleAct("settings") },
     { label: "克隆当前仓库到本地", hint: "", run: () => handleAct("clone") },
+    { label: "克隆全部未关联仓库", hint: "", run: () => handleAct("clone-all") },
     { label: "关联已有文件夹", hint: "", run: () => handleAct("link") },
     { label: "在 GitHub 打开当前仓库", hint: "", run: () => handleAct("open-repo") },
   ];
@@ -485,6 +581,7 @@ document.addEventListener("keydown", (e) => {
     cfg = await invoke("get_config");
   } catch (e) { logLines.push("读取配置失败：" + e); }
   document.body.classList.toggle("light", cfg.theme === "light");
+  applySidebarFont();
   try {
     const v = await invoke("check_git");
     gitOk = true;

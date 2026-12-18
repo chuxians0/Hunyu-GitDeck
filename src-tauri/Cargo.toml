@@ -1,6 +1,6 @@
 [package]
 name = "hunyu-gitdeck"
-version = "0.1.0"
+version = "0.1.1"
 description = "混屿项目提交台 - GitHub 项目管理与提交工具"
 authors = ["chuxians0"]
 edition = "2021"
